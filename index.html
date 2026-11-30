@@ -355,7 +355,8 @@
   .splashscreen h1{font-size:29px;margin-bottom:0;margin-top:4px}
   .splashscreen .splash-tap{margin-top:34px}
   /* ---- horario semanal (pantalla completa con scroll propio) ---- */
-  .sch{position:fixed;inset:0;z-index:135;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;animation:fadein .2s ease both}
+  .sch{position:fixed;inset:0;z-index:135;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  .sch.enter{animation:fadein .2s ease both}
   .sch-in{max-width:520px;margin:0 auto;padding:0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));min-height:100%;display:flex;flex-direction:column}
   .sch-hd{position:sticky;top:0;z-index:2;background:var(--bg);padding:calc(env(safe-area-inset-top) + 14px) 0 12px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border)}
   .sch-t{font-size:20px;font-weight:700;letter-spacing:-.3px;color:var(--text)}
@@ -919,6 +920,7 @@ function stopPunchAt(hm){
   var e=hm?hmOnDay(todayKey(),hm):now(); if(e>now())e=now();
   if(e<=p.open){ toast("La salida tiene que ser después de la entrada ("+hhmm(p.open)+")."); return; }
   (p.sessions=p.sessions||[]).push({id:uid(),s:p.open,e:e,u:now()});
+  p.shut=p.shut||{}; p.shut[p.open]=now();
   p.open=0; p.ack=0; S.punchAsk=null; touchDay(); save(); render();
   toast("Fichada salida · "+fmtHm(e-((p.sessions[p.sessions.length-1]||{}).s||e)));
 }
@@ -1008,7 +1010,7 @@ function blocksWorkedMs(k){
 }
 /* desde realFrom el trabajo cuenta SOLO lo fichado (antes los bloques del plan
    contaban solos como trabajados aunque no hubieses trabajado) */
-function realFrom(){ return (DB.settings&&DB.settings.realFrom)||"9999-12-31"; }
+function realFrom(){ return (DB.settings&&DB.settings.realFrom)||"2026-11-30"; }
 function workedMsForDay(k){ var d=DB.days[k]; if(k>=realFrom()) return d?punchMs(d):0; return blocksWorkedMs(k)+(d?punchMs(d):0); }
 function addBlock(){
   var s=String(blkDraftS||"").trim(), e=String(blkDraftE||"").trim();
@@ -1578,9 +1580,11 @@ function mergePunch(pa,pb,ua,ub,gone){
   });
   var sessions=order.map(function(k){return by[k];});
   sessions.sort(function(a,b){return (a.s||0)-(b.s||0);});
+  var shut=mergeTs(pa.shut,pb.shut);
   var open=(ub>ua?(pb.open||pa.open):(pa.open||pb.open))||0;
+  if(open&&shut[open]) open=0;
   if(open){ for(var i=0;i<sessions.length;i++){ if(sessions[i].s===open&&sessions[i].e){ open=0; break; } } }
-  return {open:open,sessions:sessions,ack:Math.max(pa.ack||0,pb.ack||0)};
+  return {open:open,sessions:sessions,ack:Math.max(pa.ack||0,pb.ack||0),shut:shut};
 }
 function pickList(newer,older,k){
   var a=newer[k],b=older[k];
@@ -2833,7 +2837,8 @@ function fmtMin(m){ var h=Math.floor(m/60),r=m%60; return m<=0?"—":(h?(h+"h"+(
 function schedModalHtml(){
   var tot=0,wd,twd=weekdayIdx(todayKey());
   for(wd=0;wd<7;wd++) tot+=weeklyMinutes(wd);
-  var h='<div class="sch" id="schscroll"><div class="sch-in">'+
+  var anim=!S.schShown; S.schShown=true;
+  var h='<div class="sch'+(anim?' enter':'')+'" id="schscroll"><div class="sch-in">'+
     '<div class="sch-hd"><div><div class="sch-t">Horario semanal</div>'+
       '<div class="sch-s">'+(tot?('Total semana · '+fmtMin(tot)):'Cada día nuevo empieza con su plan')+'</div></div>'+
       '<button class="sch-x" data-action="close-sched" aria-label="Cerrar">'+IC.x(18)+'</button></div>'+
@@ -3378,7 +3383,7 @@ function onClick(e){
   else if(a==="rm-block")removeBlock(id);
   else if(a==="toggle-theme"){ toggleTheme(); }
   else if(a==="set-theme"){ DB.settings=DB.settings||{}; DB.settings.theme=(id==="light")?"light":"dark"; applyTheme(); DB.u=now(); save(); render(); }
-  else if(a==="open-sched"){ S.schedOpen=true; S.schedEdit=null; render(); }
+  else if(a==="open-sched"){ S.schedOpen=true; S.schedEdit=null; S.schShown=false; render(); }
   else if(a==="sched-edit"){ var _se=parseInt(id,10); S.schedEdit=(_se>=0)?_se:null; render(); }
   else if(a==="close-sched"){ closeSched(); }
   else if(a==="sched-add"){ schedAddBlock(parseInt(id,10)); }
@@ -3702,7 +3707,7 @@ function boot(){
 /* refresca el bloque de trabajo cada 30s (cuenta atrás y cambio de estado),
    sin pisar lo que estés escribiendo */
 setInterval(function(){
-  if(S.tab!=="hoy"||S.intro)return;
+  if(S.tab!=="hoy"||S.intro||S.schedOpen)return;
   if(S.rec==="rec"||S.rec==="proc")return;
   var ae=document.activeElement;
   if(ae&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA"))return;
