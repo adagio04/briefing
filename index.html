@@ -247,6 +247,27 @@
   .dstars{font-size:11px;color:var(--amber);letter-spacing:1px;flex-shrink:0}
   .dpts{font-family:var(--mono);font-size:12.5px;color:var(--text);flex-shrink:0}
   .dwork{font-size:11px;color:var(--teal);flex-shrink:0}
+  .dsleep{font-size:11px;color:var(--ext);flex-shrink:0;display:inline-flex;align-items:center;gap:3px}
+  .hmet .hrbtn.on.m-work{background:var(--teal);color:#fff}
+  .hmet .hrbtn.on.m-sleep{background:var(--ext);color:#fff}
+  .hmet .hrbtn.on.m-all{background:var(--text);color:var(--bg)}
+  .chart{position:relative}
+  .hgoal{position:absolute;left:0;right:0;border-top:1px dashed var(--faint);opacity:.7;pointer-events:none;z-index:1}
+  .hgoal span{position:absolute;right:0;top:-15px;font-family:var(--mono);font-size:9.5px;color:var(--faint)}
+  .chart.tri{gap:0}
+  .chart.tri .col{position:relative;z-index:2}
+  .chart.tri .col.sel{background:transparent}
+  .tri-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  .lg.sm{font-size:10.5px;color:var(--faint)}
+  .ins{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:6px 13px 12px}
+  .ins-r{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+  .ins-k{font-size:13px;color:var(--text);display:flex;flex-direction:column;gap:2px}
+  .ins-k small{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+  .ins-v{font-size:12px;color:var(--muted);text-align:right}
+  .ins-v b{font-family:var(--mono);font-size:15px}
+  .ins-msg{font-size:13px;color:var(--text);margin-top:11px;line-height:1.45}
+  .ins-foot{font-size:12px;color:var(--muted);margin-top:10px}
+  .ins-empty{font-size:13px;color:var(--muted);padding:8px 0 2px;line-height:1.45}
   .dbody{padding:0 12px 12px;border-top:1px solid var(--border);padding-top:10px}
   .dline{display:flex;align-items:flex-start;gap:8px;font-size:13.5px;color:var(--muted);margin-bottom:6px}
   .dline .dm{flex-shrink:0;font-family:var(--mono);font-size:11px;width:14px}
@@ -2122,13 +2143,19 @@ function histRange(){
 }
 function spanDays(from,to){ return Math.round((dateOfKey(to)-dateOfKey(from))/86400000)+1; }
 function aggKeys(from,to){
-  var o={base:0,extra:0,stars:0,days:0,closed:0,worked:0};
-  allDayKeys().forEach(function(k){
-    if(k<from||k>to)return; var d=DB.days[k],p=dayUnits(d);
-    o.base+=p.base;o.extra+=p.extra;o.stars+=p.stars; if(p.total>0)o.days++;
-    if(d.closed)o.closed++; o.worked+=workedMsForDay(k);
-  });
-  o.total=o.base+o.extra; return o;
+  var o={base:0,extra:0,stars:0,days:0,closed:0,worked:0,wdays:0,sleep:0,snights:0,ndays:0};
+  var end=dateOfKey(to), tk=todayKey();
+  for(var x=dateOfKey(from); x<=end; x.setDate(x.getDate()+1)){
+    var k=keyOf(x); if(k>tk)break; o.ndays++;
+    var d=DB.days[k];
+    if(d){ var p=dayUnits(d); o.base+=p.base;o.extra+=p.extra;o.stars+=p.stars; if(p.total>0)o.days++; if(d.closed)o.closed++; }
+    var w=workedMsForDay(k); if(w>60000){ o.worked+=w; o.wdays++; }
+    var n=nightOf(k); if(n){ o.sleep+=nightMs(n); o.snights++; }
+  }
+  o.total=o.base+o.extra;
+  o.workAvg=o.wdays?o.worked/o.wdays:0;
+  o.sleepAvg=o.snights?o.sleep/o.snights:0;
+  return o;
 }
 /* agrupa el rango en barras: por día (<=31d), por semana (<=168d) o por mes */
 function histBuckets(from,to){
@@ -2136,14 +2163,14 @@ function histBuckets(from,to){
   if(mode==="day"){
     for(var x=dateOfKey(from); x<=end; x.setDate(x.getDate()+1)){
       var k=keyOf(x),a=aggKeys(k,k);
-      out.push({label:String(x.getDate()),from:k,to:k,base:a.base,extra:a.extra,total:a.total,stars:a.stars,readout:prettyDate(k)});
+      out.push({label:String(x.getDate()),from:k,to:k,base:a.base,extra:a.extra,total:a.total,stars:a.stars,ag:a,readout:prettyDate(k)});
     }
   }else if(mode==="week"){
     var d0=dateOfKey(from),wd=(d0.getDay()+6)%7; d0.setDate(d0.getDate()-wd);
     for(var ws=new Date(d0); ws<=end; ws.setDate(ws.getDate()+7)){
       var s=new Date(ws),e=new Date(ws); e.setDate(ws.getDate()+6);
       var fK=keyOf(s),tK=keyOf(e),aw=aggKeys(fK,tK);
-      out.push({label:s.getDate()+"/"+(s.getMonth()+1),from:fK,to:tK,base:aw.base,extra:aw.extra,total:aw.total,stars:aw.stars,
+      out.push({label:s.getDate()+"/"+(s.getMonth()+1),from:fK,to:tK,base:aw.base,extra:aw.extra,total:aw.total,stars:aw.stars,ag:aw,
         readout:"Semana del "+shortDate(fK)+" al "+shortDate(tK)});
     }
   }else{
@@ -2151,7 +2178,7 @@ function histBuckets(from,to){
     for(var mm=new Date(m0); mm<=end; mm.setMonth(mm.getMonth()+1)){
       var ms=new Date(mm),me=new Date(mm.getFullYear(),mm.getMonth()+1,0);
       var fM=keyOf(ms),tM=keyOf(me),am=aggKeys(fM,tM);
-      out.push({label:cap(ms.toLocaleDateString("es-ES",{month:"short"}).replace(/\./g,"")),from:fM,to:tM,base:am.base,extra:am.extra,total:am.total,stars:am.stars,
+      out.push({label:cap(ms.toLocaleDateString("es-ES",{month:"short"}).replace(/\./g,"")),from:fM,to:tM,base:am.base,extra:am.extra,total:am.total,stars:am.stars,ag:am,
         readout:cap(ms.toLocaleDateString("es-ES",{month:"long",year:"numeric"}))});
     }
   }
@@ -2167,6 +2194,37 @@ function metasAdvancedOn(k){
     }
   });
   return out;
+}
+/* relación sueño → rendimiento del día siguiente (el día en que te levantas) */
+function insightsBlock(rg){
+  var goal=sleepGoalH(), thr=(goal-0.5)*3600000, G={hi:{n:0,p:0,w:0,wd:0},lo:{n:0,p:0,w:0,wd:0}};
+  var pts=0,wms=0, e=dateOfKey(rg.to), tk=todayKey();
+  for(var x=dateOfKey(rg.from);x<=e;x.setDate(x.getDate()+1)){
+    var k=keyOf(x); if(k>=tk)continue; /* hoy aún no ha terminado */
+    var d=DB.days[k], p=d?dayUnits(d).total:0, w=workedMsForDay(k), n=nightOf(k);
+    if(w>60000){ pts+=p; wms+=w; }
+    if(!n)continue;
+    var g=nightMs(n)>=thr?G.hi:G.lo; g.n++; g.p+=p; if(w>60000){ g.w+=w; g.wd++; }
+  }
+  var lab=gameOn()?"pts":"hechas";
+  function row(t,g){ return '<div class="ins-r"><span class="ins-k">'+t+'<small>'+g.n+' día'+(g.n===1?'':'s')+'</small></span>'+
+    '<span class="ins-v"><b style="color:var(--ess)">'+(g.n?Math.round(g.p/g.n):'—')+'</b> '+lab+'</span>'+
+    '<span class="ins-v"><b style="color:var(--teal)">'+(g.wd?fmtHm(g.w/g.wd):'—')+'</b> trabajo</span></div>'; }
+  var h='<div class="ins">';
+  if(G.hi.n+G.lo.n<4){
+    h+='<div class="ins-empty">Apunta unas cuantas noches más y aquí verás cómo te cambia el día según lo que duermes.</div>';
+  }else{
+    h+=row('Durmiendo ≥ '+fmtHm(thr),G.hi)+row('Durmiendo menos',G.lo);
+    if(G.hi.n>=2&&G.lo.n>=2){
+      var a=G.hi.p/G.hi.n, b=G.lo.p/G.lo.n;
+      var pct=b>0?Math.round((a-b)/b*100):null;
+      var msg=(pct===null)?'':(pct>=8?'Los días que duermes bien rindes un '+pct+'% más.':(pct<=-8?'Curioso: dormir menos no te está bajando el rendimiento (de momento).':'Por ahora el sueño no marca mucha diferencia en tus tareas.'));
+      if(msg) h+='<div class="ins-msg">'+esc(msg)+'</div>';
+    }
+  }
+  if(wms>3600000) h+='<div class="ins-foot">Ritmo de trabajo: <b class="mono">'+(pts/(wms/3600000)).toFixed(1).replace(".",",")+'</b> '+lab+' por hora fichada</div>';
+  h+='</div>';
+  return section('Sueño y rendimiento','El día siguiente a cada noche',h);
 }
 function renderHist(){
   var h='<div class="hdr"><div><div class="kicker">Histórico</div><div class="htitle">Día a día</div></div></div>';
@@ -2185,64 +2243,99 @@ function renderHist(){
   }
   h+=hr;
 
-  /* estadísticas del rango elegido */
-  var rt=aggKeys(rg.from,rg.to), wAll=sumWorkedAll();
-  var avgWork=rt.days?Math.round(rt.worked/rt.days):0;
-  h+='<div class="cards" style="margin-bottom:'+(rt.worked>0?'8px':'22px')+'">'+
-     '<div class="card"><div class="cv">'+rt.days+'</div><div class="ck">días con registro</div></div>'+
-     '<div class="card"><div class="cv">'+rt.closed+'</div><div class="ck">cierres</div></div>'+
-     '<div class="card"><div class="cv">'+rt.stars+'</div><div class="ck">estrellas</div></div>'+
-     '</div>';
-  if(rt.worked>0){
-    h+='<div class="cards" style="margin-bottom:22px">'+
-       '<div class="card"><div class="cv" style="font-size:18px;color:var(--teal)">'+fmtHm(rt.worked)+'</div><div class="ck">fichado en el rango</div></div>'+
-       '<div class="card"><div class="cv" style="font-size:18px;color:var(--teal)">'+fmtHm(avgWork)+'</div><div class="ck">media por día</div></div>'+
-       '<div class="card"><div class="cv" style="font-size:18px;color:var(--teal)">'+fmtHm(wAll)+'</div><div class="ck">total histórico</div></div>'+
-       '</div>';
-  }
+  /* métrica: productividad, trabajo, sueño o todas comparadas */
+  var MT=S.hMetric||"prod", ML={prod:"Tareas",work:"Trabajo",sleep:"Sueño",all:"Comparar"};
+  var mh='<div class="hrange hmet">';
+  ["prod","work","sleep","all"].forEach(function(v){ mh+='<button class="hrbtn m-'+v+(MT===v?' on':'')+'" data-action="hmetric" data-id="'+v+'">'+ML[v]+'</button>'; });
+  h+=mh+'</div>';
 
-  /* gráfico de barras apiladas, agrupado según el rango */
-  var bk=histBuckets(rg.from,rg.to), buckets=bk.buckets, nb=buckets.length;
-  var max=Math.max.apply(null,buckets.map(function(x){return x.total;}).concat([1]));
+  var rt=aggKeys(rg.from,rg.to), goal=sleepGoalH();
+  function card(v,k,c){ return '<div class="card"><div class="cv"'+(c?' style="font-size:18px;color:'+c+'"':'')+'>'+v+'</div><div class="ck">'+k+'</div></div>'; }
+  var cards='';
+  if(MT==="prod") cards=card(rt.days,"días con registro")+card(rt.closed,"cierres")+card(rt.stars,"estrellas");
+  else if(MT==="work") cards=card(rt.worked?fmtHm(rt.worked):"—","fichado en el rango","var(--teal)")+card(rt.wdays?fmtHm(rt.workAvg):"—","media por día trabajado","var(--teal)")+card(rt.wdays,"días trabajados","var(--teal)");
+  else if(MT==="sleep"){
+    var best=0,worst=0; (function(){ var e=dateOfKey(rg.to); for(var x=dateOfKey(rg.from);x<=e;x.setDate(x.getDate()+1)){ var n=nightOf(keyOf(x)); if(n){ var m=nightMs(n); if(m>best)best=m; if(!worst||m<worst)worst=m; } } })();
+    cards=card(rt.snights?fmtHm(rt.sleepAvg):"—","media por noche","var(--ext)")+card(best?fmtHm(best):"—","mejor noche","var(--ext)")+card(worst?fmtHm(worst):"—","peor noche","var(--ext)");
+  } else cards=card(rt.total,(gameOn()?"pts":"hechas")+" en total","var(--ess)")+card(rt.wdays?fmtHm(rt.workAvg):"—","trabajo / día","var(--teal)")+card(rt.snights?fmtHm(rt.sleepAvg):"—","sueño / noche","var(--ext)");
+  h+='<div class="cards" style="margin-bottom:22px">'+cards+'</div>';
+
+  /* gráfico, agrupado según el rango */
+  var bk=histBuckets(rg.from,rg.to), buckets=bk.buckets, nb=buckets.length, perDay=(bk.mode!=="day");
+  function vProd(x){ return x.total; }
+  function vWork(x){ return perDay?x.ag.workAvg:x.ag.worked; }
+  function vSleep(x){ return x.ag.sleepAvg; }
+  function mx(f,floor){ return Math.max.apply(null,buckets.map(f).concat([floor||1])); }
+  var maxP=mx(vProd), maxW=mx(vWork,3600000), maxS=Math.max(mx(vSleep,3600000),(goal+1)*3600000);
+  function has(x){ return MT==="prod"?x.total>0:(MT==="work"?vWork(x)>0:(MT==="sleep"?vSleep(x)>0:(x.total>0||vWork(x)>0||vSleep(x)>0))); }
   if(typeof S.selBucket!=="number"||S.selBucket<0||S.selBucket>=nb){
-    var last=-1; buckets.forEach(function(x,i){ if(x.total>0)last=i; });
+    var last=-1; buckets.forEach(function(x,i){ if(has(x))last=i; });
     S.selBucket=last>=0?last:nb-1;
   }
   var step=Math.max(1,Math.ceil(nb/8));
-  var ch='<div class="chartwrap"><div class="chart'+(nb>16?' dense':'')+'">';
+  var gl=(MT==="sleep")?'<i class="hgoal" style="bottom:'+(goal*3600000/maxS*100).toFixed(1)+'%"><span>'+String(goal).replace(".",",")+'h</span></i>':'';
+  var ch='<div class="chartwrap"><div class="chart'+(nb>16?' dense':'')+(MT==="all"?' tri':'')+'">'+gl;
+  if(MT==="all"){
+    /* comparar: tres líneas, cada una escalada a su propio máximo del rango */
+    var W=nb*10;
+    function line(f,max,col){
+      var pts=[],dots='';
+      buckets.forEach(function(x,i){ var v=f(x); if(!v)return; var X=i*10+5, Y=100-Math.min(100,v/max*92); pts.push(X+','+Y.toFixed(1)); if(i===S.selBucket) dots+='<circle cx="'+X+'" cy="'+Y.toFixed(1)+'" r="3.2" fill="'+col+'" vector-effect="non-scaling-stroke"/>'; });
+      return '<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+col+'" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'+dots;
+    }
+    ch+='<svg class="tri-svg" viewBox="0 0 '+W+' 100" preserveAspectRatio="none">'+
+      '<rect x="'+(S.selBucket*10)+'" y="0" width="10" height="100" fill="var(--text)" opacity=".06"/>'+
+      line(vSleep,maxS,"var(--ext)")+line(vWork,maxW,"var(--teal)")+line(vProd,maxP,"var(--ess)")+'</svg>';
+  }
   buckets.forEach(function(x,i){
-    var hb=Math.round((x.base/max)*100), he=Math.round((x.extra/max)*100);
     ch+='<button class="col'+(S.selBucket===i?' sel':'')+'" data-action="sel-bucket" data-id="'+i+'" aria-label="'+esc(x.readout)+'">';
-    if(x.total===0){ ch+='<i class="zero"></i>'; }
-    else{
+    if(MT==="all"){ /* las líneas se dibujan debajo; la columna solo sirve para seleccionar */ }
+    else if(!has(x)){ ch+='<i class="zero"></i>'; }
+    else if(MT==="prod"){
+      var hb=Math.round((x.base/maxP)*100), he=Math.round((x.extra/maxP)*100);
       ch+='<i class="seg'+(he>0?' gap':' r')+'" style="height:'+Math.max(hb,hb>0?3:0)+'%;background:var(--ess)"></i>';
       if(he>0) ch+='<i class="seg r" style="height:'+Math.max(he,3)+'%;background:var(--ext)"></i>';
+    }else if(MT==="work"){
+      ch+='<i class="seg r" style="height:'+Math.max(3,Math.round(vWork(x)/maxW*100))+'%;background:var(--teal)"></i>';
+    }else if(MT==="sleep"){
+      var sv=vSleep(x), ok=sv>=(goal-0.5)*3600000;
+      ch+='<i class="seg r" style="height:'+Math.max(3,Math.round(sv/maxS*100))+'%;background:var(--ext);opacity:'+(ok?1:0.55)+'"></i>';
     }
     ch+='</button>';
   });
   ch+='</div><div class="axis">';
   buckets.forEach(function(x,i){ ch+='<span>'+(((i%step===0)||i===nb-1)?esc(x.label):'')+'</span>'; });
   ch+='</div>';
-  var sb=buckets[S.selBucket]||{base:0,extra:0,total:0,stars:0,readout:""};
-  ch+='<div class="readout"><span class="rd">'+esc(sb.readout)+'</span>'+
-      '<span class="rv">'+sb.base+' esenciales · '+sb.extra+' extra · <b>'+sb.total+'</b>'+(gameOn()?' pts':' hechas')+' · '+sb.stars+'★</span></div>';
-  ch+='<div class="legend">'+
-      '<span class="lg"><i class="cdot" style="background:var(--ess)"></i>Esenciales</span>'+
-      '<span class="lg"><i class="cdot" style="background:var(--ext)"></i>Extras</span>'+
-      '<span class="lg"><i class="cdot" style="background:var(--border)"></i>Sin registro</span>'+
-      '</div></div>';
-  var chTitle=bk.mode==="day"?("Día a día · "+RL[rg.r]):(bk.mode==="week"?"Por semanas":"Por meses");
+  var sb=buckets[S.selBucket]||{base:0,extra:0,total:0,stars:0,readout:"",ag:{workAvg:0,worked:0,sleepAvg:0,snights:0,wdays:0}};
+  var wTxt=vWork(sb)?fmtHm(vWork(sb))+(perDay?"/día":""):"—", sTxt=vSleep(sb)?fmtHm(vSleep(sb))+(perDay?"/noche":""):"—";
+  var rv;
+  if(MT==="prod") rv=sb.base+' esenciales · '+sb.extra+' extra · <b>'+sb.total+'</b>'+(gameOn()?' pts':' hechas')+' · '+sb.stars+'★';
+  else if(MT==="work") rv='<b>'+wTxt+'</b>'+(perDay&&sb.ag.wdays?' · '+sb.ag.wdays+' días · '+fmtHm(sb.ag.worked)+' en total':'');
+  else if(MT==="sleep") rv='<b>'+sTxt+'</b>'+(perDay&&sb.ag.snights?' · '+sb.ag.snights+' noches':'');
+  else rv='<b>'+sb.total+'</b>'+(gameOn()?' pts':' hechas')+' · '+wTxt+' trabajo · '+sTxt+' sueño';
+  ch+='<div class="readout"><span class="rd">'+esc(sb.readout)+'</span><span class="rv">'+rv+'</span></div>';
+  var lg='';
+  if(MT==="prod") lg='<span class="lg"><i class="cdot" style="background:var(--ess)"></i>Esenciales</span><span class="lg"><i class="cdot" style="background:var(--ext)"></i>Extras</span>';
+  else if(MT==="work") lg='<span class="lg"><i class="cdot" style="background:var(--teal)"></i>Horas fichadas'+(perDay?' (media por día trabajado)':'')+'</span>';
+  else if(MT==="sleep") lg='<span class="lg"><i class="cdot" style="background:var(--ext)"></i>Horas de sueño'+(perDay?' (media)':'')+'</span><span class="lg"><i class="cdot" style="background:var(--ext);opacity:.55"></i>Bajo objetivo</span>';
+  else lg='<span class="lg"><i class="cdot" style="background:var(--ess)"></i>Tareas</span><span class="lg"><i class="cdot" style="background:var(--teal)"></i>Trabajo</span><span class="lg"><i class="cdot" style="background:var(--ext)"></i>Sueño</span><span class="lg sm">cada línea, a escala de su propio máximo</span>';
+  ch+='<div class="legend">'+lg+'</div></div>';
+  var chTitle=(bk.mode==="day"?("Día a día · "+RL[rg.r]):(bk.mode==="week"?"Por semanas":"Por meses"));
   h+=section(chTitle,'',ch);
+  if(MT==="all"||MT==="sleep") h+=insightsBlock(rg);
 
   /* lista detallada (dentro del rango elegido) */
-  var ks=allDayKeys().filter(function(k){return k>=rg.from&&k<=rg.to;}).slice().reverse();
+  var _ks={}; allDayKeys().forEach(function(k){ if(k>=rg.from&&k<=rg.to)_ks[k]=1; });
+  Object.keys(sleepDB().nights||{}).forEach(function(k){ if(k>=rg.from&&k<=rg.to&&nightOf(k))_ks[k]=1; });
+  var ks=Object.keys(_ks).sort().reverse();
   var list='<div class="dlist">';
   if(!ks.length) list+='<div class="empty">No hay días guardados en este rango.</div>';
   ks.slice(0,120).forEach(function(k){
-    var d=DB.days[k],p=dayUnits(d),open=(S.openDay===k);
+    var d=DB.days[k]||{date:k,pool:[],top3:[]},p=dayUnits(d),open=(S.openDay===k);
     var dwms=workedMsForDay(k);
     list+='<div class="dcard"><button class="dhead" data-action="open-day" data-id="'+k+'">'+
       '<span class="dday">'+esc(weekShort(k))+' · '+esc(shortDate(k))+'</span>'+
+      (nightOf(k)?'<span class="dsleep mono">'+IC.moon(10)+fmtHm(nightMs(nightOf(k)))+'</span>':'')+
       (dwms>60000?'<span class="dwork mono">'+fmtHm(dwms)+'</span>':'')+
       starsRow(p.stars,(d.top3||[]).length||3,11)+
       '<span class="dpts">'+p.total+'</span></button>';
@@ -2285,6 +2378,8 @@ function renderHist(){
       }
       var wms=workedMsForDay(k);
       if(wms>60000) list+='<div class="hint" style="margin:10px 0 7px">Fichaje · '+fmtHm(wms)+' trabajados</div>';
+      var nn=nightOf(k);
+      if(nn) list+='<div class="hint" style="margin:10px 0 7px">Sueño · '+hhmm(nn.s)+' → '+hhmm(nn.e)+' · '+fmtHm(nightMs(nn))+'</div>';
       list+='<div class="readout"><span class="rv">'+p.base+' esenciales · '+p.extra+' extra</span>'+
             '<span class="rv">'+(d.closed?'Día cerrado':'Sin cerrar')+'</span></div>';
       list+='</div>';
@@ -3351,6 +3446,7 @@ function dismissSplash(){ if(S.intro&&S.intro.stage==="splash"){ S.intro=null; r
 function onClick(e){
   var el=e.target.closest?e.target.closest("[data-action]"):null; if(!el)return;
   var a=el.getAttribute("data-action"), id=el.getAttribute("data-id");
+  if(a==="hmetric"){ S.hMetric=id; S.selBucket=null; render(); return; }
   if(a==="tab"){ S.tab=id; S.openDay=null; window.scrollTo(0,0); render(); return; }
   if(a==="go-ajustes"){ S.tab="aj"; window.scrollTo(0,0); render(); return; }
   if(a==="go-metas"){ S.tab="metas"; if(id)S.metaEdit=id; window.scrollTo(0,0); render(); return; }
