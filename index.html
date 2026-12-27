@@ -802,17 +802,19 @@ function sendVac(blob){
 }
 function ingestVac(tasks){
   var d=day(); d.pool=d.pool||[]; d.top3=d.top3||[];
-  var added=0, ess=0, ids=(DB.areas||[]).map(function(a){return a.id;});
+  var added=0, ess=0, ext=0, ids=(DB.areas||[]).map(function(a){return a.id;});
   tasks.forEach(function(t){
     if(!t||!t.text)return;
     var ar=(ids.indexOf(t.area)>=0)?t.area:(ids[0]||"neg");
     var id=uid(), item={id:id,text:String(t.text).slice(0,160),area:ar};
-    if(t.kind==="extra") item.extra=true;
     d.pool.push(item); added++;
+    /* esencial si lo es y queda hueco; TODO lo demás va a extras (antes las
+       "pool" y las esenciales que no cabían se quedaban sueltas en el vaciado) */
     if(t.kind==="essential"&&d.top3.length<topMax()){ d.top3.push(id); ess++; }
+    else { item.extra=true; ext++; }
   });
   d.arr=now(); touchDay(); save(); render();
-  toast(added?("Añadí "+added+" tarea"+(added===1?"":"s")+(ess?" · "+ess+" esencial"+(ess===1?"":"es"):"")):"Nada que añadir");
+  toast(added?("Añadí "+added+" tarea"+(added===1?"":"s")+" · "+ess+" esencial"+(ess===1?"":"es")+" · "+ext+" extra"):"Nada que añadir");
 }
 var GEN={id:"_",name:"Cierre y otros",color:"#A69B8B"};
 
